@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace TheVosCache\McpSuite\Abms;
 
-use TheVosCache\McpSuite\Abms\V1\StandardRules;
-
 /**
- * Every check on a message before it is posted, in one place: the standard (StandardRules), the thread rules (who
+ * Every check on a message before it is posted, in one place: the standard (the StandardRules of its version), the thread rules (who
  * may post what, in which state), secrets, the body size of the bus, nothing addressed to yourself and the chain
  * depth of tasks. Plain functions: what they need about the bus is passed in.
  */
@@ -42,7 +40,14 @@ final readonly class BusChecks
      */
     public function check(Message $message, BusKind $bus, ?Thread $thread = null, ?int $referencedDepth = null): array
     {
-        $problems = StandardRules::problems($message);
+        $problems = match ($message->version) {
+            Version::V1 => V1\StandardRules::problems($message),
+            Version::V2 => V2\StandardRules::problems($message),
+        };
+        // A message that is wrong already reads back wrong too: one problem is enough. Version 1 never looked.
+        if ($message->version === Version::V2 && $problems === []) {
+            $problems = V2\ReadBack::problems($message);
+        }
 
         if ($message->type->hasThread() && $message->id !== null) {
             if ($thread === null) {
