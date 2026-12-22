@@ -206,3 +206,16 @@ it('reads REVIEWERS: only with a space after it, and only tasks under CLAIMS:', 
     expect(problemsInV2("🤖 PR - x - Add it\nREVIEWERS:2\nBody\nREFS:\n- https://example.com/pull/1\n\nSIGNED BY: Name (claude@matthijs) - PR-K1L2M3 - ABMS V2"))->toContain('says how many reviewers')
         ->and(problemsInV2("🤖 LEFT - claude@matthijs\nCLAIMS:\n- AS-D4E5F6\n\nABMS V2"))->toBe('CLAIMS: lists tasks; AS-D4E5F6 is not one.');
 });
+
+it('takes an addressee on a JOINED and a LEFT, above CLAIMS:', function () {
+    $format = new MessageFormat;
+    $joined = readV2("🤖 JOINED - claude@matthijs\nADDRESSED TO: codex@pieter\n\nABMS V2");
+    $left = readV2("🤖 LEFT - claude@matthijs\nADDRESSED TO: codex@pieter\nCLAIMS:\n- TK-A1B2C3\n\nABMS V2");
+
+    expect($joined->problems)->toBe([])
+        ->and((string) $joined->message->addressedTo)->toBe('codex@pieter')
+        ->and($left->problems)->toBe([])
+        ->and((string) $left->message->addressedTo)->toBe('codex@pieter')
+        ->and($left->message->claims)->toHaveCount(1)
+        ->and($format->parse($format->render($left->message))->message)->toEqual($left->message);
+});

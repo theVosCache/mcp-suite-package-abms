@@ -56,7 +56,7 @@ final readonly class Thread
      * On a bus on version 1 it throws, as version 1 always did.
      *
      * A bus that moved to version 2 holds texts in version 1 that read back wrong although version 1 posted them: it never
-     * looked at bodies with a REFS: or ADDRESSED TO: line. Those keep counting, so a thread does not change by the move:
+     * looked at bodies with a REFS: or ADDRESSED TO: line. Those keep counting, so a thread keeps its state:
      * the opening message always, a reply when the message itself follows the rules of version 1.
      *
      * @param  list<string>  $texts

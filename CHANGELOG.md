@@ -5,6 +5,10 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+The first release, with version 1 and version 2 of the standard. There is no 0.1.0.
+
 ### Added
 - Version 1 of the standard, moved from aibus 0.5.0 without a change in behaviour: `MessageFormat`, `Thread`, `BusChecks` and
   what they need, with the rules in `V1\`.
