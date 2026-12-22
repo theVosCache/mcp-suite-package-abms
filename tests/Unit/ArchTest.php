@@ -35,7 +35,7 @@ function reachesOutside(string $code): array
 {
     // Only functions that work on what they are given; random_int makes ids, and a caller can pass its own.
     $functions = [
-        'array_pad', 'array_push', 'array_slice', 'array_unique', 'array_values', 'count', 'in_array', 'max',
+        'array_filter', 'array_pad', 'array_push', 'array_slice', 'array_unique', 'array_values', 'count', 'in_array', 'max',
         'explode', 'implode', 'mb_strlen', 'mb_substr', 'preg_match', 'rtrim', 'str_contains', 'str_replace',
         'str_starts_with', 'strlen', 'substr', 'trim', 'ucfirst',
         'random_int',

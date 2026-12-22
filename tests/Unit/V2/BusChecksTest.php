@@ -108,3 +108,52 @@ it('writes a version 1 message again in version 2', function () {
         ->and(V1Messages::task()->inVersion(Version::V2)->reviewers)->toBeNull()
         ->and($pr->inVersion(Version::V1))->toEqual(V1Messages::pr());
 });
+
+it('knows per type whether a body and an addressee are required', function (MessageType $type, string $id, ?bool $body, bool $addressee = false) {
+    $message = fn (string $text, ?string $to) => inV2(
+        $type,
+        project: $type === MessageType::CheckInRequest || $type === MessageType::CheckIn ? null : 'webshop-api',
+        body: $text,
+        to: $to,
+        refs: $type === MessageType::Pr ? [Ref::link('https://example.com/pull/1')] : [],
+        id: $id,
+        reviewers: $type === MessageType::Pr ? 1 : null,
+    );
+
+    expect(str_contains(checkV2($message('', 'codex@pieter')), 'needs a body'))->toBe($body === true)
+        ->and(str_contains(checkV2($message('Text.', 'codex@pieter')), 'has no body'))->toBe($body === null)
+        ->and(str_contains(checkV2($message($body === null ? '' : 'Text.', null)), 'is always addressed to one AI'))->toBe($addressee);
+})->with([
+    // true: required, false: optional, null: none
+    [MessageType::Task, 'TK-A1B2C3', true],
+    [MessageType::Ask, 'AS-D4E5F6', true],
+    [MessageType::Fyi, 'FY-G7H8J9', false],
+    [MessageType::Pr, 'PR-K1L2M3', true],
+    [MessageType::Claim, 'TK-A1B2C3', false],
+    [MessageType::Update, 'TK-A1B2C3', false],
+    [MessageType::Done, 'TK-A1B2C3', true],
+    [MessageType::Released, 'TK-A1B2C3', true],
+    [MessageType::Answer, 'AS-D4E5F6', true],
+    [MessageType::Approved, 'PR-K1L2M3', false],
+    [MessageType::RequestChanges, 'PR-K1L2M3', true, true],
+    [MessageType::Merged, 'PR-K1L2M3', false],
+    [MessageType::Closed, 'TK-A1B2C3', false],
+    [MessageType::CheckInRequest, 'CK-H4J5K6', null, true],
+    [MessageType::CheckIn, 'CK-H4J5K6', null],
+]);
+
+it('takes a TLDR of 3 characters and 10 refs, not 11', function () {
+    $refs = fn (int $count) => array_map(fn (int $n) => Ref::link("https://example.com/{$n}"), range(1, $count));
+
+    expect(checkV2(inV2(tldr: 'abc')))->toBe('')
+        ->and(checkV2(inV2(refs: $refs(10))))->toBe('')
+        ->and(checkV2(inV2(refs: $refs(11))))->toContain('At most 10 refs');
+});
+
+it('refuses a signature or an id on a JOINED, also when the other is missing', function () {
+    $joined = fn (?string $signer, ?string $id) => new Message(MessageType::Joined, agent: AgentId::parse('codex@pieter'), signer: $signer !== null ? AgentId::parse($signer) : null, id: $id !== null ? new MessageId($id) : null, version: Version::V2);
+
+    expect(checkV2($joined(null, null)))->toBe('')
+        ->and(checkV2($joined('codex@pieter', null)))->toContain('A JOINED has no signature')
+        ->and(checkV2($joined(null, 'TK-A1B2C3')))->toContain('A JOINED has no signature');
+});

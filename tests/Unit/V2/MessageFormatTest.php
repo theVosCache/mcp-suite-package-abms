@@ -64,6 +64,12 @@ it('writes JOINED and LEFT with the tag on a last line of its own', function () 
         ->and((new MessageFormat)->render($all['left']))->toBe("🤖 LEFT - claude@matthijs - Done for today, back tomorrow at 9:00\nCLAIMS:\n- TK-A1B2C3\n- TK-Q7W8E9\n\nABMS V2");
 });
 
+it('writes nothing after the name of a JOINED without a note', function (?string $note) {
+    $joined = new Message(MessageType::Joined, tldr: $note, agent: V1Messages::codex(), version: Version::V2);
+
+    expect((new MessageFormat)->render($joined))->toBe("🤖 JOINED - codex@pieter\n\nABMS V2");
+})->with([null, '']);
+
 it('tells the version of a text by its last line', function (string $text, ?Version $version) {
     expect(readV2($text)->version)->toBe($version);
 })->with([
@@ -144,4 +150,29 @@ it('still reads version 1 as version 1', function () {
         ->and($parsed->followsStandard())->toBeTrue()
         ->and($parsed->message)->toEqual(V1Messages::pr())
         ->and($parsed->message->version)->toBe(Version::V1);
+});
+
+it('takes the first part of an FYI as its TLDR when it is no project name', function () {
+    $parsed = readV2("🤖 FYI - Staging down - until 14:00\n\nSIGNED BY: Name (claude@matthijs) - FY-G7H8J9 - ABMS V2");
+
+    expect($parsed->problems)->toBe([])
+        ->and($parsed->message->project)->toBeNull()
+        ->and($parsed->message->tldr)->toBe('Staging down - until 14:00');
+});
+
+it('reads who joins or leaves, and CLAIMS: only on a LEFT', function () {
+    $left = readV2("🤖 LEFT - claude@matthijs\nCLAIMS:\n- TK-A1B2C3\n\nABMS V2");
+    $body = readV2("🤖 LEFT - claude@matthijs\nCLAIMS:\n- TK-A1B2C3\nand more\n\nABMS V2");
+    $task = readV2("🤖 TASK - x - Do it\nCLAIMS:\n- TK-Q7W8E9".SIGNED_TASK);
+
+    expect($left->problems)->toBe([])
+        ->and(array_map(strval(...), $left->message->claims))->toBe(['TK-A1B2C3'])
+        ->and($body->message->body)->toBe('and more')
+        ->and($body->problems)->toBe(['A LEFT has no body.'])
+        ->and($task->message->claims)->toBe([])
+        ->and($task->message->body)->toBe("CLAIMS:\n- TK-Q7W8E9")
+        ->and(problemsInV2("🤖 LEFT - claude@matthijs\nCLAIMS:\n- something\n\nABMS V2"))->toContain("'something' under CLAIMS: is not a task id")
+        ->and(problemsInV2("🤖 JOINED - claude@matthijs\nCLAIMS:\n- TK-A1B2C3\n\nABMS V2"))->toContain('A JOINED has no body')
+        ->and(problemsInV2("🤖 JOINED - Claude\n\nABMS V2"))->toContain("'Claude' is not an agent id")
+        ->and(readV2("🤖 JOINED\n\nABMS V2")->problems)->toBe(['A JOINED names the AI on line 1: 🤖 JOINED - ai@user.']);
 });

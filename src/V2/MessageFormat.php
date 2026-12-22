@@ -121,7 +121,7 @@ final class MessageFormat
             case HeaderShape::Agent:
                 [$agentText, $parts['tldr']] = array_pad(explode(self::SEPARATOR, (string) $rest, 2), 2, null);
                 $parts['agent'] = AgentId::tryParse((string) $agentText);
-                if ($parts['agent'] === null && $agentText !== null) {
+                if ($parts['agent'] === null && $rest !== null) {
                     $problems[] = "'{$agentText}' is not an agent id (ai@user).";
                 }
                 break;
