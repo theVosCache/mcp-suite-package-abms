@@ -13,7 +13,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -38,6 +38,8 @@ jobs:
           coverage: none
 
       - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - run: composer check
 
       - run: ./vendor/bin/pest
 

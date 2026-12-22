@@ -25,12 +25,70 @@ it('has strict types in every PHP file, tests included', function () {
         ->and(array_map(fn (SplFileInfo $file) => $file->getPathname(), array_values($missing)))->toBe([]);
 });
 
+/**
+ * What the code of a file reaches for outside the package: functions, classes, superglobals, and language constructs that
+ * load, print or stop. Only what is listed here is allowed, so anything new is a choice.
+ *
+ * @return list<string>
+ */
+function reachesOutside(string $code): array
+{
+    $functions = [];
+    $classes = [];
+    $constructs = [T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_ECHO, T_PRINT, T_EXIT, T_INLINE_HTML, T_GLOBAL];
+
+    $tokens = array_values(array_filter(PhpToken::tokenize($code), fn (PhpToken $token) => ! $token->isIgnorable()));
+    $found = [];
+    foreach ($tokens as $i => $token) {
+        $before = $tokens[$i - 1] ?? null;
+        $after = $tokens[$i + 1] ?? null;
+
+        if ($token->is($constructs) || $token->text === '`') {
+            $found[] = $token->text;
+        } elseif ($token->is(T_VARIABLE) && preg_match('/^\$(_[A-Z]+|GLOBALS)$/', $token->text) === 1) {
+            $found[] = $token->text;
+        } elseif ($token->is(T_NAME_FULLY_QUALIFIED)) {
+            $found[] = $token->text;
+        } elseif ($token->is(T_USE) && $after?->is([T_STRING, T_NAME_QUALIFIED, T_FUNCTION, T_CONST])) {
+            if (! str_starts_with($after->text, 'TheVosCache\McpSuite\Abms\\') && ! in_array($after->text, $classes, true)) {
+                $found[] = "use {$after->text}";
+            }
+        } elseif ($token->is(T_STRING) && $after?->text === '(' && ! $before?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])
+            && ! in_array(strtolower($token->text), $functions, true)) {
+            $found[] = "{$token->text}()";
+        }
+    }
+
+    return $found;
+}
+
+it('sees everything a file reaches for', function (string $code, string $what) {
+    expect(reachesOutside("<?php\n{$code}"))->toContain($what);
+})->with([
+    'a clock class' => ['use DateTimeImmutable; new DateTimeImmutable;', 'use DateTimeImmutable'],
+    'a clock class, in full' => ['new \DateTimeImmutable;', '\DateTimeImmutable'],
+    'a clock function' => ['$x = microtime(true);', 'microtime()'],
+    'a file' => ['if (is_file($x)) {}', 'is_file()'],
+    'a file, in full' => ['\mkdir($x);', '\mkdir'],
+    'in capitals' => ['UNLINK($x);', 'UNLINK()'],
+    'as a callable' => ['$x = time(...);', 'time()'],
+    'a socket' => ['stream_socket_client($x);', 'stream_socket_client()'],
+    'settings' => ['$x = $_ENV["A"];', '$_ENV'],
+    'the framework' => ['use Illuminate\Support\Str;', 'use Illuminate\Support\Str'],
+    'an imported function' => ['use function React\Async\await;', 'use function'],
+    'another file' => ['require "x.php";', 'require'],
+    'output' => ['echo "x";', 'echo'],
+    'the shell' => ['$x = `ls`;', '`'],
+]);
+
+it('leaves the package\'s own names alone', function () {
+    expect(reachesOutside('<?php use TheVosCache\McpSuite\Abms\Version; class A { function date() {} } $a->date(); A::time(); fn () => 1; $f = function () use ($a) {};'))->toBe([]);
+});
+
 it('is plain PHP: no framework, files, database, network, clock or settings', function () {
     expect(phpFiles('/src'))->not->toBeEmpty();
     foreach (phpFiles('/src') as $file) {
-        expect((string) file_get_contents($file->getPathname()))
-            ->not->toMatch('/^use (?!TheVosCache\\\\McpSuite\\\\Abms\\\\)[A-Z]\w*\\\\/m')
-            ->not->toMatch('/(?<![\w>:$])(file_get_contents|file_put_contents|fopen|curl_init|getenv|env|config|app|now|time|date)\(|\bPDO\b/');
+        expect([$file->getFilename() => reachesOutside((string) file_get_contents($file->getPathname()))])->toBe([$file->getFilename() => []]);
     }
 });
 
