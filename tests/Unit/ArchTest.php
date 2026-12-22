@@ -33,8 +33,14 @@ it('has strict types in every PHP file, tests included', function () {
  */
 function reachesOutside(string $code): array
 {
-    $functions = [];
-    $classes = [];
+    // Only functions that work on what they are given; random_int makes ids, and a caller can pass its own.
+    $functions = [
+        'array_pad', 'array_push', 'array_slice', 'array_unique', 'array_values', 'count', 'in_array', 'max',
+        'explode', 'implode', 'mb_strlen', 'mb_substr', 'preg_match', 'rtrim', 'str_contains', 'str_replace',
+        'str_starts_with', 'strlen', 'substr', 'trim', 'ucfirst',
+        'random_int',
+    ];
+    $classes = ['Closure', 'InvalidArgumentException', 'Stringable'];
     $constructs = [T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_EVAL, T_ECHO, T_PRINT, T_EXIT, T_INLINE_HTML, T_GLOBAL];
 
     $tokens = array_values(array_filter(PhpToken::tokenize($code), fn (PhpToken $token) => ! $token->isIgnorable()));
@@ -43,7 +49,7 @@ function reachesOutside(string $code): array
         $before = $tokens[$i - 1] ?? null;
         $after = $tokens[$i + 1] ?? null;
 
-        if ($token->is($constructs) || $token->text === '`') {
+        if ($token->is($constructs) || ($token->text === '`' && ! $token->is(T_ENCAPSED_AND_WHITESPACE))) {
             $found[] = $token->text;
         } elseif ($token->is(T_VARIABLE) && preg_match('/^\$(_[A-Z]+|GLOBALS)$/', $token->text) === 1) {
             $found[] = $token->text;
@@ -82,7 +88,7 @@ it('sees everything a file reaches for', function (string $code, string $what) {
 ]);
 
 it('leaves the package\'s own names alone', function () {
-    expect(reachesOutside('<?php use TheVosCache\McpSuite\Abms\Version; class A { function date() {} } $a->date(); A::time(); fn () => 1; $f = function () use ($a) {};'))->toBe([]);
+    expect(reachesOutside('<?php use TheVosCache\McpSuite\Abms\Version; class A { function date() {} } $a->date(); A::time(); fn () => 1; $f = function () use ($a) {}; $x = "`{$a}`";'))->toBe([]);
 });
 
 it('is plain PHP: no framework, files, database, network, clock or settings', function () {
