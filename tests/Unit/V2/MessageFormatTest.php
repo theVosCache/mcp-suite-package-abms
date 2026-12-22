@@ -176,3 +176,33 @@ it('reads who joins or leaves, and CLAIMS: only on a LEFT', function () {
         ->and(problemsInV2("🤖 JOINED - Claude\n\nABMS V2"))->toContain("'Claude' is not an agent id")
         ->and(readV2("🤖 JOINED\n\nABMS V2")->problems)->toBe(['A JOINED names the AI on line 1: 🤖 JOINED - ai@user.']);
 });
+
+it('still tells who wrote a message it cannot read, and in which thread', function (string $text, ?string $writer, ?string $thread) {
+    $parsed = readV2($text);
+
+    expect($parsed->message)->toBeNull()
+        ->and($parsed->writer()?->__toString())->toBe($writer)
+        ->and($parsed->threadId()?->__toString())->toBe($thread);
+})->with([
+    'an unknown type' => ["🤖 HELLO - x - What\nBody\n\nSIGNED BY: Name (codex@pieter) - TK-A1B2C3 - ABMS V2", 'codex@pieter', 'TK-A1B2C3'],
+    'an unknown type in version 1' => ["🤖 HELLO - x - What\n\nSIGNED BY: Name (codex@pieter) - TK-A1B2C3", 'codex@pieter', 'TK-A1B2C3'],
+    'an unknown version' => ["🤖 TASK - x - What\n\nSIGNED BY: Name (codex@pieter) - TK-A1B2C3 - ABMS V3", 'codex@pieter', 'TK-A1B2C3'],
+    'a wrong writer' => ["🤖 HELLO - x - What\n\nSIGNED BY: Name (Codex) - TK-A1B2C3 - ABMS V2", null, 'TK-A1B2C3'],
+    'a wrong id' => ["🤖 HELLO - x - What\n\nSIGNED BY: Name (codex@pieter) - 12 - ABMS V2", 'codex@pieter', null],
+    'no signature' => ["🤖 HELLO - x - What\n\nABMS V2", null, null],
+    'a person who copies one' => ["Look:\nSIGNED BY: Name (codex@pieter) - TK-A1B2C3", null, null],
+]);
+
+it('tells the writer and the thread of a message it can read', function () {
+    $format = new MessageFormat;
+
+    expect((string) $format->parse($format->render(V2Messages::pr()))->writer())->toBe('claude@matthijs')
+        ->and((string) $format->parse($format->render(V2Messages::pr()))->threadId())->toBe('PR-K1L2M3')
+        ->and((string) $format->parse($format->render(V2Messages::all()['joined']))->writer())->toBe('codex@pieter')
+        ->and($format->parse($format->render(V2Messages::all()['joined']))->threadId())->toBeNull();
+});
+
+it('reads REVIEWERS: only with a space after it, and only tasks under CLAIMS:', function () {
+    expect(problemsInV2("🤖 PR - x - Add it\nREVIEWERS:2\nBody\nREFS:\n- https://example.com/pull/1\n\nSIGNED BY: Name (claude@matthijs) - PR-K1L2M3 - ABMS V2"))->toContain('says how many reviewers')
+        ->and(problemsInV2("🤖 LEFT - claude@matthijs\nCLAIMS:\n- AS-D4E5F6\n\nABMS V2"))->toBe('CLAIMS: lists tasks; AS-D4E5F6 is not one.');
+});

@@ -65,6 +65,11 @@ final class StandardRules
         if ($type !== MessageType::Left && $message->claims !== []) {
             $problems[] = 'Only a LEFT has a CLAIMS: list.';
         }
+        foreach ($message->claims as $claim) {
+            if ($claim->type() !== MessageType::Task) {
+                $problems[] = "CLAIMS: lists tasks; {$claim} is not one.";
+            }
+        }
 
         array_push($problems, ...self::signatureProblems($message));
 

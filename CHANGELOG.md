@@ -19,3 +19,4 @@ versions follow [semantic versioning](https://semver.org/).
 - Threads that start in version 1 and go on in version 2 (`Thread::open($message, Version::V2)`).
 - `Thread::fromTexts()`: a thread from what a bus holds. On version 2 it skips and lists what does not count.
 - `Message::inVersion()` and `Testing\V2Messages`.
+- `ParsedMessage::writer()` and `threadId()`, also for a message of an unknown type or version.

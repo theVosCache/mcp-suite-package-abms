@@ -66,18 +66,47 @@ it('starts at the first message that opens the thread', function () {
         ->and(Thread::fromTexts([], Version::V2)->thread)->toBeNull();
 });
 
-it('counts version 1 texts as version 1 did, so a thread does not change when its bus moves', function () {
-    // Version 1 took both of these: a body that ends in a REFS: list, and a CLAIM with a wrong project name.
+it('counts the version 1 texts that version 1 took, so a thread does not change when its bus moves', function () {
+    // aibus 0.5.0 took bodies that read back as wrong refs or a wrong addressee.
     $stored = Thread::fromTexts([
         text("TASK - x - A task\nBody\nREFS:\n- not a ref", 'claude@sam', v1: true),
-        text('CLAIM - Wrong Project - Mine', 'codex@pieter', v1: true),
-        text('MERGED - x - Not for a task', 'hermes@sam', v1: true),
-        text('RELEASED - x - Not mine after all'."\nNo time.", 'codex@pieter'),
+        text("CLAIM - x - Mine\nADDRESSED TO: nobody\nToday", 'codex@pieter', v1: true),
+        text("DONE - x - Finished\nIt works.\nREFS:\n- the wiki", 'codex@pieter', v1: true),
     ], Version::V2);
 
-    expect($stored->thread->state)->toBe(ItemState::Open)
-        ->and($stored->thread->replies)->toHaveCount(2)
-        ->and(array_keys($stored->skipped))->toBe([2]);
+    expect($stored->thread->state)->toBe(ItemState::Done)->and($stored->skipped)->toBe([]);
+});
+
+it('skips version 1 replies that version 1 would never have posted', function (string $reply, string $problem) {
+    $task = text("TASK - x - A task\nBody", 'claude@sam', v1: true);
+    $claim = text('CLAIM - x - Mine', 'codex@pieter', v1: true);
+    $stored = Thread::fromTexts([$task, $reply, $claim], Version::V2);
+
+    expect((string) $stored->thread->holder)->toBe('codex@pieter')
+        ->and(array_keys($stored->skipped))->toBe([1])
+        ->and(implode(' ', $stored->skipped[1]))->toContain($problem);
+})->with([
+    'no readable writer' => [text('CLAIM - x - Mine', 'Codex', v1: true), 'is not an agent id'],
+    'a wrong project name' => [text('CLAIM - Wrong Project - Mine', 'hermes@sam', v1: true), 'is not a project name'],
+    'no signature' => ["🤖 CLAIM - x - Mine\nBody", 'ends with the signature'],
+]);
+
+it('skips a version 1 DONE without its body and a broken version 1 review', function () {
+    $task = Thread::fromTexts([
+        text("TASK - x - A task\nBody", 'claude@sam', v1: true), text('CLAIM - x - Mine', 'codex@pieter', v1: true), text('DONE - x - Finished', 'codex@pieter', v1: true),
+    ], Version::V2);
+    $pr = Thread::fromTexts([
+        text("PR - x - Add it\nBody\nREFS:\n- https://example.com/pull/1", 'claude@sam', 'PR-K1L2M3', v1: true), text('APPROVED - Wrong Project - Good', 'codex@pieter', 'PR-K1L2M3', v1: true),
+    ], Version::V2);
+
+    expect($task->thread->state)->toBe(ItemState::Claimed)->and(array_keys($task->skipped))->toBe([2])
+        ->and($pr->thread->freePlaces())->toBe(1)->and(array_keys($pr->skipped))->toBe([1]);
+});
+
+it('keeps a version 1 opening message, whatever is wrong with it', function () {
+    $stored = Thread::fromTexts([text("TASK - x - A task\nREFS:\n- not a ref", 'claude@sam', v1: true), text('CLAIM - x - Mine', 'codex@pieter')], Version::V2);
+
+    expect($stored->thread->state)->toBe(ItemState::Claimed);
 });
 
 it('builds a thread as version 1 does on a version 1 bus', function () {

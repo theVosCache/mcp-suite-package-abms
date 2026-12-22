@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TheVosCache\McpSuite\Abms;
 
 use InvalidArgumentException;
+use TheVosCache\McpSuite\Abms\V1\StandardRules as StandardRulesV1;
 use TheVosCache\McpSuite\Abms\V1\ThreadRules as ThreadRulesV1;
 use TheVosCache\McpSuite\Abms\V2\ThreadRules as ThreadRulesV2;
 
@@ -52,7 +53,11 @@ final readonly class Thread
     /**
      * The thread of the texts a bus holds, in their order. On version 2 a text that does not count (it breaks the
      * standard, or the thread does not allow it) is skipped and listed, so nothing a remote sent can break a thread.
-     * Texts in version 1 count as they did in version 1. On a bus on version 1 it throws, as version 1 always did.
+     * On a bus on version 1 it throws, as version 1 always did.
+     *
+     * A bus that moved to version 2 holds texts in version 1 that read back wrong although version 1 posted them: it never
+     * looked at bodies with a REFS: or ADDRESSED TO: line. Those keep counting, so a thread does not change by the move:
+     * the opening message always, a reply when the message itself follows the rules of version 1.
      *
      * @param  list<string>  $texts
      *
@@ -81,9 +86,11 @@ final readonly class Thread
                 continue;
             }
 
+            $breaksV1 = $thread !== null && $message?->version === Version::V1 ? StandardRulesV1::problems($message) : [];
             $problems = match (true) {
                 $parsed->compliance === Compliance::Person => ['This is written by a person: it has no type and changes nothing.'],
                 $message === null, $message->version !== Version::V1 && ! $parsed->followsStandard() => $parsed->problems,
+                $breaksV1 !== [] => $parsed->problems,
                 $thread !== null => $thread->problemsFor($message),
                 ! $message->type->opensThread() || ! $message->isOpening() => ['There is no opening message before it.'],
                 default => [],

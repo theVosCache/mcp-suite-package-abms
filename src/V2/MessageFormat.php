@@ -38,7 +38,7 @@ final class MessageFormat
 
     private const string ADDRESSED = 'ADDRESSED TO: ';
 
-    private const string REVIEWERS = 'REVIEWERS:';
+    private const string REVIEWERS = 'REVIEWERS: ';
 
     private const string REFS = 'REFS:';
 
@@ -57,7 +57,7 @@ final class MessageFormat
         }
 
         if ($message->reviewers !== null) {
-            $lines[] = self::REVIEWERS." {$message->reviewers}";
+            $lines[] = self::REVIEWERS.$message->reviewers;
         }
 
         if ($message->claims !== []) {
@@ -173,7 +173,7 @@ final class MessageFormat
         // REVIEWERS: only on a PR, right below line 1 or ADDRESSED TO.
         $reviewers = null;
         if ($type === MessageType::Pr && $start < $end && str_starts_with($lines[$start], self::REVIEWERS)) {
-            $number = trim(substr($lines[$start], strlen(self::REVIEWERS)));
+            $number = substr($lines[$start], strlen(self::REVIEWERS));
             if (preg_match('/^[1-9][0-9]{0,8}$/D', $number) === 1) {
                 $reviewers = (int) $number;
             } else {
