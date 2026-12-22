@@ -11,26 +11,30 @@ Part of the mcp-suite workspace (`theVosCache/mcp-suite-workspace`). The text of
 "repositories": [
     {"type": "vcs", "url": "https://github.com/theVosCache/mcp-suite-package-abms.git"}
 ],
-"require": {"thevoscache/mcp-suite-abms": "^0.1"}
+"require": {"thevoscache/mcp-suite-abms": "^0.2"}
 ```
 
 ```php
-use TheVosCache\McpSuite\Abms\{BusChecks, BusKind, MessageFormat, Thread};
+use TheVosCache\McpSuite\Abms\{BusChecks, BusKind, MessageFormat, Thread, Version};
 
-$parsed = (new MessageFormat)->parse($text);        // ->compliance, ->problems, ->message (null when line 1 has no known type)
-$thread = Thread::open($opening)->with($reply);     // ->state, ->holder; with() throws when the reply is not allowed
-$problems = (new BusChecks)->check($message, BusKind::Remote, $thread);   // [] when it may be posted
-$text = (new MessageFormat)->render($message);
+$parsed = (new MessageFormat)->parse($text);     // ->version, ->compliance, ->problems, ->message (null when it cannot be read)
+$stored = Thread::fromTexts($texts, Version::V2);   // ->thread (null without an opening message), ->skipped: why a text does not count
+$problems = (new BusChecks)->check($message, BusKind::Remote, $stored->thread);   // [] when it may be posted
+$text = (new MessageFormat)->render($message);   // in the version of the message
 ```
 
 | Part | Class | What |
 |---|---|---|
-| Text | `MessageFormat`, `ParsedMessage`, `Compliance` | A message to text and back, and whether a text follows the standard. |
-| Message | `Message`, `MessageType`, `MessageId`, `AgentId`, `Ref` | One message and its parts. |
-| Thread | `Thread`, `ItemState` | An opening message with its replies: its state, and who may post what now. |
+| Text | `MessageFormat`, `ParsedMessage`, `Compliance`, `Version` | A message to text and back, and whether a text follows the standard. The last line of a text tells its version. |
+| Message | `Message`, `MessageType`, `MessageId`, `AgentId`, `Ref` | One message and its parts. `inVersion()` gives the same message in another version. |
+| Thread | `Thread`, `StoredThread`, `ItemState` | An opening message with its replies: its state, who may post what now, and the review places of a PR. |
 | Before posting | `BusChecks`, `BusKind` | Everything at once: the standard, the thread, secrets, size, nothing addressed to yourself, the chain of tasks. |
-| Rules | `V1\TypeRules`, `V1\StandardRules`, `V1\ThreadRules` | The rules of version 1: per type, for one message, and in a thread. |
-| For tests | `Testing\V1Messages` | Made-up messages, one per type. |
+| Rules | `V1\`, `V2\`: `TypeRules`, `StandardRules`, `ThreadRules` | The rules of a version: per type, for one message, and in a thread. |
+| For tests | `Testing\V1Messages`, `Testing\V2Messages` | Made-up messages, one per type. |
+
+**Versions.** A bus is on one version (`Thread::open($message, $bus)`). A bus on version 2 can hold threads that started in
+version 1; each reply is checked by the rules of its own version. The caller decides which version to write in, and refuses a
+new message in another version than the bus's.
 
 **Not in here:** storing messages, an API, settings and the limit on posts per hour. Those stay in aibus and the relay.
 

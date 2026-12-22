@@ -2,16 +2,20 @@
 
 declare(strict_types=1);
 
+use TheVosCache\McpSuite\Abms\AgentId;
 use TheVosCache\McpSuite\Abms\BusChecks;
 use TheVosCache\McpSuite\Abms\BusKind;
+use TheVosCache\McpSuite\Abms\Message;
 use TheVosCache\McpSuite\Abms\MessageFormat;
+use TheVosCache\McpSuite\Abms\MessageId;
+use TheVosCache\McpSuite\Abms\MessageType;
 use TheVosCache\McpSuite\Abms\Thread;
 
 /**
  * Version 1 answers exactly as aibus 0.5.0, its faults included. The answers were recorded from aibus itself
  * (tests/Fixtures/make-v1-answers.php).
  *
- * @return array{read: list<array<string, mixed>>, threads: list<array<string, mixed>>}
+ * @return array{read: list<array<string, mixed>>, built: list<array<string, mixed>>, threads: list<array<string, mixed>>}
  */
 function aibusAnswers(): array
 {
@@ -52,6 +56,25 @@ it('reads, writes and checks every text as aibus 0.5.0 does', function () {
     }
 
     expect($compared)->toBeGreaterThan(400);
+});
+
+it('writes and checks messages built in code as aibus 0.5.0 does', function () {
+    foreach (aibusAnswers()['built'] as $answer) {
+        $spec = $answer['message'];
+        $message = new Message(
+            MessageType::from($spec['type']),
+            project: $spec['project'] ?? null,
+            tldr: $spec['tldr'] ?? null,
+            agent: isset($spec['agent']) ? AgentId::parse($spec['agent']) : null,
+            addressedTo: isset($spec['to']) ? AgentId::parse($spec['to']) : null,
+            body: $spec['body'] ?? '',
+            claims: array_map(fn (string $id) => new MessageId($id), $spec['claims'] ?? []),
+            signer: isset($spec['signer']) ? AgentId::parse($spec['signer']) : null,
+            id: isset($spec['id']) ? new MessageId($spec['id']) : null,
+        );
+
+        expect(['message' => $spec, 'written' => (new MessageFormat)->render($message), 'problems' => (new BusChecks)->check($message, BusKind::Local)])->toBe($answer);
+    }
 });
 
 it('walks every thread as aibus 0.5.0 does', function () {

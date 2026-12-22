@@ -12,6 +12,7 @@ use TheVosCache\McpSuite\Abms\MessageId;
 use TheVosCache\McpSuite\Abms\MessageType;
 use TheVosCache\McpSuite\Abms\ParsedMessage;
 use TheVosCache\McpSuite\Abms\Ref;
+use TheVosCache\McpSuite\Abms\Version;
 
 /**
  * Writes a message as text and reads text back, as version 1 describes:
@@ -89,7 +90,7 @@ final class MessageFormat
         $type = MessageType::tryFrom(trim((string) $typeText));
 
         if ($type === null) {
-            return new ParsedMessage($text, Compliance::NotStandard, problems: ["'{$typeText}' is not a message type of the standard."]);
+            return new ParsedMessage($text, Compliance::NotStandard, problems: ["'{$typeText}' is not a message type of the standard."], version: Version::V1);
         }
 
         $problems = [];
@@ -217,6 +218,7 @@ final class MessageFormat
             $problems === [] ? Compliance::Standard : Compliance::NotStandard,
             $message,
             $problems,
+            Version::V1,
         );
     }
 

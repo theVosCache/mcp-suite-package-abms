@@ -18,6 +18,8 @@ final readonly class Message
      * @param  list<MessageId>  $claims  the `CLAIMS:` list, only on LEFT
      * @param  ?AgentId  $signer  the writer, from the signature
      * @param  ?MessageId  $id  the opening message's id, from the signature
+     * @param  ?int  $reviewers  how many reviewers a PR asks for (`REVIEWERS:`, from version 2 on)
+     * @param  Version  $version  the version of the standard it is written in
      */
     public function __construct(
         public MessageType $type,
@@ -30,6 +32,8 @@ final readonly class Message
         public array $claims = [],
         public ?AgentId $signer = null,
         public ?MessageId $id = null,
+        public ?int $reviewers = null,
+        public Version $version = Version::V1,
     ) {}
 
     /**
@@ -47,5 +51,18 @@ final readonly class Message
     public function writer(): ?AgentId
     {
         return $this->signer ?? $this->agent;
+    }
+
+    /**
+     * The same message in another version. A PR without a number of reviewers asks for 1 in version 2.
+     */
+    public function inVersion(Version $version): self
+    {
+        $reviewers = $this->type === MessageType::Pr && $version !== Version::V1 ? ($this->reviewers ?? 1) : null;
+
+        return new self(
+            $this->type, $this->project, $this->tldr, $this->agent, $this->addressedTo, $this->body, $this->refs, $this->claims,
+            $this->signer, $this->id, $reviewers, $version,
+        );
     }
 }
